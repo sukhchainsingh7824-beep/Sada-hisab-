@@ -1,6 +1,13 @@
 package com.aone.saadahisabpro
 
 import android.os.Bundle
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -39,6 +46,19 @@ data class LedgerEntry(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                val options = FirebaseOptions.Builder()
+                    .setApiKey("AIzaSyDiwva1KXHvvK27Ne6TyextbsPBjZR65lQ")
+                    .setApplicationId("1:127769035082:android:saadahisabpro")
+                    .setProjectId("khata-book-9f493")
+                    .setDatabaseUrl("https://khata-book-9f493-default-rtdb.firebaseio.com/")
+                    .setStorageBucket("khata-book-9f493.firebasestorage.app")
+                    .setGcmSenderId("127769035082")
+                    .build()
+                FirebaseApp.initializeApp(this, options)
+            }
+        } catch (_: Exception) { }
         setContent { SaadaHisabApp() }
     }
 }
@@ -49,6 +69,45 @@ private fun SaadaHisabApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { context.getSharedPreferences("saada_hisab", 0) }
     var records by remember { mutableStateOf(readRecords(prefs)) }
+    val db = remember { getSaadaHisabRoot() }
+    DisposableEffect(db) {
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val txs = snapshot.child("txs")
+                if (txs.exists()) {
+                    val imported = txs.children.mapNotNull { item ->
+                        val kind = when (item.child("type").getValue(String::class.java)) {
+                            "income" -> "INCOME"
+                            "expense" -> "EXPENSE"
+                            "settle" -> "SETTLEMENT"
+                            else -> null
+                        } ?: return@mapNotNull null
+                        val by = item.child("by").getValue(String::class.java).orEmpty()
+                        val partner = when (by) { "A" -> "Sukhchain"; "B" -> "Hardev"; else -> by }
+                        LedgerEntry(
+                            item.key?.hashCode()?.toLong() ?: System.currentTimeMillis(),
+                            kind,
+                            item.child("amount").getValue(Double::class.java) ?: 0.0,
+                            item.child("note").getValue(String::class.java).orEmpty(),
+                            if (kind == "SETTLEMENT") partner else "",
+                            item.child("date").getValue(Long::class.java) ?: 0L
+                        )
+                    }
+                    records = imported
+                    val json = JSONArray()
+                    imported.forEach { e -> json.put(JSONObject().put("id", e.id).put("kind", e.kind).put("amount", e.amount).put("note", e.note).put("partner", e.partner).put("date", e.date)) }
+                    prefs.edit().putString("records", json.toString()).apply()
+                }
+                listOf("khata", "trips", "complaints", "notifications", "locations", "pins").forEach { key ->
+                    val raw = snapshot.child(key).value
+                    prefs.edit().putString("firebase_$key", JSONObject.wrap(raw)?.toString() ?: "null").apply()
+                }
+            }
+            override fun onCancelled(error: DatabaseError) { }
+        }
+        db?.addValueEventListener(listener)
+        onDispose { if (db != null) db.removeEventListener(listener) }
+    }
     val now = Calendar.getInstance()
     var month by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
     var year by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
@@ -63,6 +122,14 @@ private fun SaadaHisabApp() {
                 .put("note", e.note).put("partner", e.partner).put("date", e.date))
         }
         prefs.edit().putString("records", json.toString()).apply()
+        newRecords.lastOrNull()?.let { e ->
+            val key = e.id.toString()
+            val type = when (e.kind) { "INCOME" -> "income"; "EXPENSE" -> "expense"; else -> "settle" }
+            val by = when (e.partner) { "Sukhchain" -> "A"; "Hardev" -> "B"; else -> "A" }
+            val payload = hashMapOf<String, Any>("type" to type, "amount" to e.amount, "note" to e.note, "by" to by, "date" to e.date)
+            if (type == "settle") payload["payMode"] = "Cash"
+            db?.child("txs")?.child(key)?.setValue(payload)
+        }
     }
 
     val monthRecords = records.filter { isInMonth(it.date, month, year) }
@@ -307,3 +374,10 @@ private fun monthLabel(month: Int, year: Int): String {
     return SimpleDateFormat("MMM yy", Locale.getDefault()).format(c.time)
 }
 private fun inr(value: Double): String = "₹" + String.format(Locale("en", "IN"), "%,.0f", value)
+
+private fun getSaadaHisabRoot(): DatabaseReference? = try {
+    val app = FirebaseApp.getInstance()
+    FirebaseDatabase.getInstance(app, "https://khata-book-9f493-default-rtdb.firebaseio.com/")
+        .reference.child("saada_hisab_v6")
+        .child("9803234408_9877262675")
+} catch (_: Exception) { null }
