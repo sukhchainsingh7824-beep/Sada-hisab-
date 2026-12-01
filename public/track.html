@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087e75">
+<title>Track Service Complaint | A-One Refrigeration</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f5;color:#17211f;font:15px system-ui,Arial,sans-serif}
+header{background:#087e75;color:#fff;padding:22px 18px}header h1{font-size:21px;margin:0}header p{margin:5px 0 0;opacity:.85;font-size:13px}
+main{max-width:560px;margin:22px auto;padding:0 14px}.card{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 20px #0b33200d}
+.muted{color:#687773;font-size:13px}.number{font-size:25px;font-weight:800;color:#087e75;margin:6px 0 16px}
+.status{display:inline-block;padding:7px 12px;border-radius:30px;background:#fff2cc;color:#8a5800;font-weight:700;font-size:13px}
+.status.closed{background:#d9f8e9;color:#08764c}.line{border-left:2px solid #dce8e4;margin:18px 0 0 7px;padding:0 0 18px 18px;position:relative}.line:before{content:"";position:absolute;left:-7px;top:1px;width:12px;height:12px;border-radius:50%;background:#0d9b78}
+.note{background:#f5f8f7;border-radius:10px;padding:12px;margin-top:14px;white-space:pre-wrap}.error{color:#b42318}.loading{padding:24px;text-align:center}
+footer{text-align:center;color:#73817d;font-size:12px;padding:22px}
+</style>
+</head>
+<body>
+<header><h1>A-ONE REFRIGERATION</h1><p>Customer Complaint Tracking</p></header>
+<main><section class="card" id="content"><div class="loading">Loading complaint status…</div></section></main>
+<footer>For help, contact your service provider directly.</footer>
+<script>
+(function(){
+ const box=document.getElementById('content');
+ const token=new URLSearchParams(location.search).get('t');
+ if(!token){box.innerHTML='<h2>Invalid tracking link</h2><p class="muted">Please use the complete link sent with your complaint number.</p>';return;}
+ fetch('/api/track?token='+encodeURIComponent(token),{cache:'no-store'})
+ .then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not find complaint');return d;})
+ .then(d=>{
+   const closed=d.status==='closed';
+   const status=closed?'Completed':(d.status==='in_progress'?'Work in progress':(d.status==='on_the_way'?'Technician on the way':'Registered / Pending'));
+   const date=n=>n?new Date(n).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}):'';
+   const history=(d.statusHistory||[]).slice().sort((a,b)=>a.date-b.date).map(x=>'<div class="line"><b>'+esc(x.status.replaceAll('_',' '))+'</b><div class="muted">'+date(x.date)+'</div>'+(x.note?'<div class="note">'+esc(x.note)+'</div>':'')+'</div>').join('');
+   box.innerHTML='<div class="muted">Your Complaint Number</div><div class="number">'+esc(d.complaintNo)+'</div><span class="status '+(closed?'closed':'')+'">'+esc(status)+'</span><p class="muted">Registered: '+date(d.registeredAt)+'</p>'+(d.technician?'<p><b>Assigned technician:</b> '+esc(d.technician)+'</p>':'')+(d.resolution?'<div class="note"><b>Resolution</b><br>'+esc(d.resolution)+'</div>':'')+'<h3>Service Updates</h3>'+(history||'<p class="muted">No additional updates yet. Please check again later.</p>')+'<p class="muted">Last updated: '+date(d.updatedAt)+'</p>';
+ })
+ .catch(e=>{box.innerHTML='<h2>Unable to load status</h2><p class="error">'+esc(e.message)+'</p><p class="muted">Check the link or contact A-One Refrigeration.</p>';});
+ function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+})();
+</script>
+</body></html>
