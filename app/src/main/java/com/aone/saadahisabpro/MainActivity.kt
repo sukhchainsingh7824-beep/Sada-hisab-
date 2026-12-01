@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
             if (FirebaseApp.getApps(this).isEmpty()) {
                 val options = FirebaseOptions.Builder()
                     .setApiKey("AIzaSyDiwva1KXHvvK27Ne6TyextbsPBjZR65lQ")
-                    .setApplicationId("1:127769035082:android:saadahisabpro")
+                    .setApplicationId("1:127769035082:web:162571e7ecd3ce2ec701b3")
                     .setProjectId("khata-book-9f493")
                     .setDatabaseUrl("https://khata-book-9f493-default-rtdb.firebaseio.com/")
                     .setStorageBucket("khata-book-9f493.firebasestorage.app")
