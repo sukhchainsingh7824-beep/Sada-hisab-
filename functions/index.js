@@ -3,7 +3,7 @@ const { initializeApp } = require("firebase-admin/app");
 const { getDatabase } = require("firebase-admin/database");
 const crypto = require("node:crypto");
 
-initializeApp();
+initializeApp({ databaseURL: "https://khata-book-9f493-default-rtdb.firebaseio.com" });
 
 const DB_ROOT = "saada_hisab_v6/9803234408_9877262675";
 const hashToken = (value) =>
