@@ -84,8 +84,10 @@ private fun SaadaHisabApp() {
                         } ?: return@mapNotNull null
                         val by = item.child("by").getValue(String::class.java).orEmpty()
                         val partner = when (by) { "A" -> "Sukhchain"; "B" -> "Hardev"; else -> by }
+                        val localId = item.key?.hashCode()?.toLong() ?: System.currentTimeMillis()
+                        prefs.edit().putString("firebase_tx_key_$localId", item.key).apply()
                         LedgerEntry(
-                            item.key?.hashCode()?.toLong() ?: System.currentTimeMillis(),
+                            localId,
                             kind,
                             item.child("amount").getValue(Double::class.java) ?: 0.0,
                             item.child("note").getValue(String::class.java).orEmpty(),
@@ -128,7 +130,8 @@ private fun SaadaHisabApp() {
             val by = when (e.partner) { "Sukhchain" -> "A"; "Hardev" -> "B"; else -> "A" }
             val payload = hashMapOf<String, Any>("type" to type, "amount" to e.amount, "note" to e.note, "by" to by, "date" to e.date)
             if (type == "settle") payload["payMode"] = "Cash"
-            db?.child("txs")?.child(key)?.setValue(payload)
+            val remoteKey = prefs.getString("firebase_tx_key_$key", null) ?: key
+            db?.child("txs")?.child(remoteKey)?.setValue(payload)
         }
     }
 
