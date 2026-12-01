@@ -1,0 +1,309 @@
+package com.aone.saadahisabpro
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+private val Teal = Color(0xFF087E75)
+private val Green = Color(0xFF10A981)
+private val Red = Color(0xFFE34B4B)
+private val Blue = Color(0xFF3978D8)
+private val Amber = Color(0xFFE7A11A)
+private val Page = Color(0xFFF4F7F7)
+
+data class LedgerEntry(
+    val id: Long, val kind: String, val amount: Double,
+    val note: String, val partner: String, val date: Long
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { SaadaHisabApp() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SaadaHisabApp() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { context.getSharedPreferences("saada_hisab", 0) }
+    var records by remember { mutableStateOf(readRecords(prefs)) }
+    val now = Calendar.getInstance()
+    var month by remember { mutableIntStateOf(now.get(Calendar.MONTH)) }
+    var year by remember { mutableIntStateOf(now.get(Calendar.YEAR)) }
+    var page by remember { mutableIntStateOf(0) }
+    var dialog by remember { mutableStateOf("") }
+
+    fun save(newRecords: List<LedgerEntry>) {
+        records = newRecords
+        val json = JSONArray()
+        newRecords.forEach { e ->
+            json.put(JSONObject().put("id", e.id).put("kind", e.kind).put("amount", e.amount)
+                .put("note", e.note).put("partner", e.partner).put("date", e.date))
+        }
+        prefs.edit().putString("records", json.toString()).apply()
+    }
+
+    val monthRecords = records.filter { isInMonth(it.date, month, year) }
+    val income = monthRecords.filter { it.kind == "INCOME" }.sumOf { it.amount }
+    val expense = monthRecords.filter { it.kind == "EXPENSE" }.sumOf { it.amount }
+    val profit = income - expense
+    val monthlyShare = profit / 2.0
+    val priorS = balanceBefore(records, "Sukhchain", month, year)
+    val priorH = balanceBefore(records, "Hardev", month, year)
+    val paidS = monthRecords.filter { it.kind == "SETTLEMENT" && it.partner == "Sukhchain" }.sumOf { it.amount }
+    val paidH = monthRecords.filter { it.kind == "SETTLEMENT" && it.partner == "Hardev" }.sumOf { it.amount }
+    val dueS = priorS + monthlyShare - paidS
+    val dueH = priorH + monthlyShare - paidH
+    val label = monthLabel(month, year)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Column {
+                    Text("Saada Hisab Pro", fontWeight = FontWeight.Bold)
+                    Text("AONE REFRIGERATION", fontSize = 11.sp, color = Color.White.copy(alpha = .8f))
+                } },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Teal, titleContentColor = Color.White)
+            )
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Color.White) {
+                NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
+                NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.AddCircle, null) }, label = { Text("Add") })
+                NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("History") })
+            }
+        },
+        containerColor = Page
+    ) { padding ->
+        when (page) {
+            0 -> LazyColumn(
+                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+                contentPadding = PaddingValues(vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Monthly Dashboard", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { if (month == 0) { month = 11; year-- } else month-- }) { Icon(Icons.Default.ChevronLeft, "Previous month") }
+                            Text(label, fontWeight = FontWeight.SemiBold)
+                            IconButton(onClick = { if (month == 11) { month = 0; year++ } else month++ }) { Icon(Icons.Default.ChevronRight, "Next month") }
+                        }
+                    }
+                }
+                item { SummaryCard("MONTHLY PROFIT", profit, Teal, "Income minus expense for $label") }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MetricCard("Income", income, Green, Modifier.weight(1f))
+                        MetricCard("Expense", expense, Red, Modifier.weight(1f))
+                    }
+                }
+                item {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Partner Settlement", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                            PartnerBalance("Sukhchain", monthlyShare, priorS, paidS, dueS, Teal)
+                            HorizontalDivider(color = Page)
+                            PartnerBalance("Hardev", monthlyShare, priorH, paidH, dueH, Blue)
+                            Text("Unsettled balance carries into the next month. Previous transactions remain saved.", color = Color.Gray, fontSize = 11.sp)
+                            Button(onClick = { dialog = "SETTLEMENT" }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Amber)) {
+                                Text("Settle Now", color = Color.White)
+                            }
+                        }
+                    }
+                }
+                item { Text("Quick Actions", fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton("Add Income", Green, Modifier.weight(1f)) { dialog = "INCOME" }
+                        ActionButton("Add Expense", Red, Modifier.weight(1f)) { dialog = "EXPENSE" }
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ActionButton("Settlement", Amber, Modifier.weight(1f)) { dialog = "SETTLEMENT" }
+                        ActionButton("Monthly History", Blue, Modifier.weight(1f)) { page = 2 }
+                    }
+                }
+                item { Text("This Month Transactions", fontWeight = FontWeight.Bold, fontSize = 17.sp) }
+                if (monthRecords.isEmpty()) item { EmptyState() }
+                items(monthRecords.sortedByDescending { it.date }) { EntryCard(it) }
+            }
+            1 -> Column(Modifier.fillMaxSize().padding(padding).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Add Transaction", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                ActionButton("＋  Add Income", Green, Modifier.fillMaxWidth()) { dialog = "INCOME" }
+                ActionButton("−  Add Expense", Red, Modifier.fillMaxWidth()) { dialog = "EXPENSE" }
+                ActionButton("Partner Settlement", Amber, Modifier.fillMaxWidth()) { dialog = "SETTLEMENT" }
+            }
+            else -> LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text("All Months History", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                if (records.isEmpty()) item { EmptyState() }
+                items(records.sortedByDescending { it.date }) { EntryCard(it) }
+            }
+        }
+    }
+
+    if (dialog == "INCOME" || dialog == "EXPENSE") {
+        TransactionDialog(dialog, onDismiss = { dialog = "" }) { amount, note ->
+            val e = LedgerEntry(System.currentTimeMillis(), dialog, amount, note, "", System.currentTimeMillis())
+            save(records + e); dialog = ""
+        }
+    }
+    if (dialog == "SETTLEMENT") {
+        SettlementDialog(onDismiss = { dialog = "" }) { partner, amount, note ->
+            val e = LedgerEntry(System.currentTimeMillis(), "SETTLEMENT", amount, note, partner, System.currentTimeMillis())
+            save(records + e); dialog = ""
+        }
+    }
+}
+
+@Composable
+private fun SummaryCard(title: String, amount: Double, color: Color, subtitle: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(18.dp)) {
+            Text(title, color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(inr(amount), color = color, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
+            Text(subtitle, color = Color.Gray, fontSize = 12.sp)
+        }
+    }
+}
+@Composable
+private fun MetricCard(title: String, amount: Double, color: Color, modifier: Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(14.dp)) {
+            Text(title, color = Color.Gray, fontSize = 12.sp)
+            Text(inr(amount), color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+@Composable
+private fun PartnerBalance(name: String, share: Double, previous: Double, settled: Double, due: Double, color: Color) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        BalanceLine("This month share", share)
+        BalanceLine("Previous balance", previous)
+        BalanceLine("Settled this month", settled)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Carry forward balance", fontSize = 12.sp, color = Color.Gray)
+            Text(inr(due), color = color, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+}
+@Composable
+private fun BalanceLine(label: String, value: Double) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = Color.Gray, fontSize = 12.sp)
+        Text(inr(value), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+    }
+}
+@Composable
+private fun ActionButton(label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = modifier.heightIn(min = 52.dp), colors = ButtonDefaults.buttonColors(containerColor = color), shape = RoundedCornerShape(12.dp)) {
+        Text(label, fontSize = 12.sp)
+    }
+}
+@Composable
+private fun EntryCard(entry: LedgerEntry) {
+    val color = when (entry.kind) { "INCOME" -> Green; "EXPENSE" -> Red; else -> Amber }
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(when (entry.kind) { "INCOME" -> Icons.Default.TrendingUp; "EXPENSE" -> Icons.Default.TrendingDown; else -> Icons.Default.AccountBalanceWallet }, null, tint = color)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text(entry.note.ifBlank { entry.kind }, fontWeight = FontWeight.SemiBold)
+                Text(SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(entry.date)) + if (entry.partner.isNotBlank()) " • " + entry.partner else "", color = Color.Gray, fontSize = 11.sp)
+            }
+            Text((if (entry.kind == "EXPENSE") "−" else "+") + inr(entry.amount), color = color, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+@Composable
+private fun EmptyState() {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+            Text("No transactions for this month", color = Color.Gray)
+        }
+    }
+}
+@Composable
+private fun TransactionDialog(kind: String, onDismiss: () -> Unit, onSave: (Double, String) -> Unit) {
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (kind == "INCOME") "Add Income" else "Add Expense") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(amount, { amount = it }, label = { Text("Amount ₹") }, singleLine = true)
+            OutlinedTextField(note, { note = it }, label = { Text("Description") }, singleLine = true)
+        } },
+        confirmButton = { TextButton(onClick = { val value = amount.toDoubleOrNull(); if (value != null && value > 0) onSave(value, note.trim()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+@Composable
+private fun SettlementDialog(onDismiss: () -> Unit, onSave: (String, Double, String) -> Unit) {
+    var partner by remember { mutableStateOf("Sukhchain") }
+    var amount by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("Settlement payment") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Partner Settlement") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = partner == "Sukhchain", onClick = { partner = "Sukhchain" }, label = { Text("Sukhchain") })
+                FilterChip(selected = partner == "Hardev", onClick = { partner = "Hardev" }, label = { Text("Hardev") })
+            }
+            OutlinedTextField(amount, { amount = it }, label = { Text("Amount ₹") }, singleLine = true)
+            OutlinedTextField(note, { note = it }, label = { Text("Note") }, singleLine = true)
+        } },
+        confirmButton = { TextButton(onClick = { val value = amount.toDoubleOrNull(); if (value != null && value > 0) onSave(partner, value, note) }) { Text("Save settlement") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+private fun isInMonth(timestamp: Long, month: Int, year: Int): Boolean {
+    val c = Calendar.getInstance().apply { timeInMillis = timestamp }
+    return c.get(Calendar.MONTH) == month && c.get(Calendar.YEAR) == year
+}
+private fun balanceBefore(records: List<LedgerEntry>, partner: String, month: Int, year: Int): Double {
+    val old = records.filter {
+        val c = Calendar.getInstance().apply { timeInMillis = it.date }
+        c.get(Calendar.YEAR) < year || (c.get(Calendar.YEAR) == year && c.get(Calendar.MONTH) < month)
+    }
+    val oldProfit = old.filter { it.kind == "INCOME" }.sumOf { it.amount } - old.filter { it.kind == "EXPENSE" }.sumOf { it.amount }
+    val oldShare = oldProfit / 2.0
+    val oldPaid = old.filter { it.kind == "SETTLEMENT" && it.partner == partner }.sumOf { it.amount }
+    return oldShare - oldPaid
+}
+private fun readRecords(prefs: android.content.SharedPreferences): List<LedgerEntry> = try {
+    val array = JSONArray(prefs.getString("records", "[]"))
+    (0 until array.length()).map { i ->
+        val o = array.getJSONObject(i)
+        LedgerEntry(o.getLong("id"), o.getString("kind"), o.getDouble("amount"), o.optString("note"), o.optString("partner"), o.getLong("date"))
+    }
+} catch (_: Exception) { emptyList() }
+private fun monthLabel(month: Int, year: Int): String {
+    val c = Calendar.getInstance().apply { set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, 1) }
+    return SimpleDateFormat("MMM yy", Locale.getDefault()).format(c.time)
+}
+private fun inr(value: Double): String = "₹" + String.format(Locale("en", "IN"), "%,.0f", value)
