@@ -165,6 +165,7 @@ private fun SaadaHisabApp() {
                 NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("History") })
                 NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.Build, null) }, label = { Text("Complaints") })
                 NavigationBarItem(selected = page == 4, onClick = { page = 4 }, icon = { Icon(Icons.Default.AccountBalanceWallet, null) }, label = { Text("Khata") })
+                NavigationBarItem(selected = page == 5, onClick = { page = 5 }, icon = { Icon(Icons.Default.DirectionsBike, null) }, label = { Text("Bike") })
             }
         },
         containerColor = Page
@@ -172,6 +173,7 @@ private fun SaadaHisabApp() {
         when (page) {
             3 -> BusinessModuleScreen(showKhata = false)
             4 -> BusinessModuleScreen(showKhata = true)
+            5 -> BikePetrolScreen()
             0 -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(vertical = 14.dp),
