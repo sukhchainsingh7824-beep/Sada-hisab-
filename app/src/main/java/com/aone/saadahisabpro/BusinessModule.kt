@@ -1,5 +1,8 @@
 package com.aone.saadahisabpro
 
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,6 +14,10 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.MultiFormatWriter
+import com.google.zxing.EncodeHintType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -190,10 +197,31 @@ private fun CloseComplaintDialog(
             Text("${complaint.customer} • ${complaint.issue}")
             OutlinedTextField(bill, { bill = it }, label = { Text("Final bill ₹") }, singleLine = true)
             OutlinedTextField(paid, { paid = it }, label = { Text("Payment received ₹") }, singleLine = true)
-            Text("Customer udhar: ₹${(total - received).coerceAtLeast(0.0).toInt()}")
+            val dueAmount = (total - received).coerceAtLeast(0.0)
+            Text("Customer udhar: ₹${dueAmount.toInt()}")
+            if (dueAmount > 0) {
+                val upiUri = "upi://pay?pa=9803234408@ptyes&pn=AONE%20REFRIGERATION&am=${"%.2f".format(java.util.Locale.US, dueAmount)}&cu=INR&tn=Saada%20Hisab%20Bill"
+                val qrBitmap = remember(upiUri) { createPaymentQr(upiUri) }
+                qrBitmap?.let {
+                    Image(bitmap = it.asImageBitmap(), contentDescription = "UPI payment QR",
+                        modifier = Modifier.size(180.dp))
+                    Text("Scan to pay ₹${dueAmount.toInt()} to 9803234408@ptyes",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
             OutlinedTextField(note, { note = it }, label = { Text("Work completion note") })
         } },
         confirmButton = { TextButton(enabled = total > 0 && received >= 0 && received <= total,
             onClick = { onClose(total, received, note) }) { Text("Close & Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+private fun createPaymentQr(value: String): Bitmap? = try {
+    val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420,
+        mapOf(EncodeHintType.MARGIN to 1))
+    Bitmap.createBitmap(420, 420, Bitmap.Config.RGB_565).also { bitmap ->
+        for (x in 0 until 420) for (y in 0 until 420) {
+            bitmap.setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+        }
+    }
 }
