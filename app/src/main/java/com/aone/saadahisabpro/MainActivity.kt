@@ -163,11 +163,15 @@ private fun SaadaHisabApp() {
                 NavigationBarItem(selected = page == 0, onClick = { page = 0 }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Home") })
                 NavigationBarItem(selected = page == 1, onClick = { page = 1 }, icon = { Icon(Icons.Default.AddCircle, null) }, label = { Text("Add") })
                 NavigationBarItem(selected = page == 2, onClick = { page = 2 }, icon = { Icon(Icons.Default.History, null) }, label = { Text("History") })
+                NavigationBarItem(selected = page == 3, onClick = { page = 3 }, icon = { Icon(Icons.Default.Build, null) }, label = { Text("Complaints") })
+                NavigationBarItem(selected = page == 4, onClick = { page = 4 }, icon = { Icon(Icons.Default.AccountBalanceWallet, null) }, label = { Text("Khata") })
             }
         },
         containerColor = Page
     ) { padding ->
         when (page) {
+            3 -> BusinessModuleScreen(showKhata = false)
+            4 -> BusinessModuleScreen(showKhata = true)
             0 -> LazyColumn(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(vertical = 14.dp),
