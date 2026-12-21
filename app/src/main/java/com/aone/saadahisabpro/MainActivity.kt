@@ -304,13 +304,12 @@ private fun MetricCard(title: String, amount: Double, color: Color, modifier: Mo
 }
 @Composable
 private fun PartnerBalance(name: String, share: Double, previous: Double, settled: Double, due: Double, color: Color) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(name, color = color, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         BalanceLine("This month share", share)
-        BalanceLine("Previous balance", previous)
         BalanceLine("Settled this month", settled)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Carry forward balance", fontSize = 12.sp, color = Color.Gray)
+            Text("Outstanding balance", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.SemiBold)
             Text(inr(due), color = color, fontWeight = FontWeight.ExtraBold)
         }
     }
