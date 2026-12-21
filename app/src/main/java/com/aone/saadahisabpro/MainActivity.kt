@@ -227,10 +227,44 @@ private fun SaadaHisabApp() {
                 ActionButton("−  Add Expense", Red, Modifier.fillMaxWidth()) { dialog = "EXPENSE" }
                 ActionButton("Partner Settlement", Amber, Modifier.fillMaxWidth()) { dialog = "SETTLEMENT" }
             }
-            else -> LazyColumn(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("All Months History", fontSize = 20.sp, fontWeight = FontWeight.Bold) }
-                if (records.isEmpty()) item { EmptyState() }
-                items(records.sortedByDescending { it.date }) { EntryCard(it) }
+            else -> {
+                val historyRecords = records.filter { isInMonth(it.date, month, year) }
+                    .sortedByDescending { it.date }
+                val historyIncome = historyRecords.filter { it.kind == "INCOME" }.sumOf { it.amount }
+                val historyExpense = historyRecords.filter { it.kind == "EXPENSE" }.sumOf { it.amount }
+                LazyColumn(Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(vertical = 14.dp)) {
+                    item {
+                        Text("Monthly History", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("Select any month to view its complete account", color = Color.Gray, fontSize = 12.sp)
+                    }
+                    item {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                IconButton(onClick = { if (month == 0) { month = 11; year-- } else month-- }) { Icon(Icons.Default.ChevronLeft, "Previous month") }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(label, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                    Text("${historyRecords.size} transactions", color = Color.Gray, fontSize = 11.sp)
+                                }
+                                IconButton(onClick = {
+                                    val today = Calendar.getInstance()
+                                    if (year < today.get(Calendar.YEAR) || (year == today.get(Calendar.YEAR) && month < today.get(Calendar.MONTH))) {
+                                        if (month == 11) { month = 0; year++ } else month++
+                                    }
+                                }) { Icon(Icons.Default.ChevronRight, "Next month") }
+                            }
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MetricCard("Income", historyIncome, Green, Modifier.weight(1f))
+                            MetricCard("Expense", historyExpense, Red, Modifier.weight(1f))
+                        }
+                    }
+                    item { SummaryCard("MONTHLY PROFIT", historyIncome - historyExpense, Teal, "Selected month: $label") }
+                    item { Text("Transactions in $label", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    if (historyRecords.isEmpty()) item { EmptyState() }
+                    items(historyRecords, key = { it.id }) { EntryCard(it) }
+                }
             }
         }
     }
