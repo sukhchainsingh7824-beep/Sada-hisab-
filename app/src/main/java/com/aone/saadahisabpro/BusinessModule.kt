@@ -216,12 +216,29 @@ private fun CloseComplaintDialog(
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
-private fun createPaymentQr(value: String): Bitmap? = try {
-    val matrix = MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 420, 420,
-        mapOf(EncodeHintType.MARGIN to 1))
-    Bitmap.createBitmap(420, 420, Bitmap.Config.RGB_565).also { bitmap ->
-        for (x in 0 until 420) for (y in 0 until 420) {
-            bitmap.setPixel(x, y, if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE)
+private fun createPaymentQr(value: String): Bitmap? {
+    return try {
+        val hints = java.util.EnumMap<EncodeHintType, Any>(EncodeHintType::class.java)
+        hints[EncodeHintType.MARGIN] = 1
+        val matrix = MultiFormatWriter().encode(
+            value,
+            BarcodeFormat.QR_CODE,
+            420,
+            420,
+            hints
+        )
+        Bitmap.createBitmap(420, 420, Bitmap.Config.RGB_565).also { bitmap ->
+            for (x in 0 until 420) {
+                for (y in 0 until 420) {
+                    bitmap.setPixel(
+                        x,
+                        y,
+                        if (matrix[x, y]) AndroidColor.BLACK else AndroidColor.WHITE
+                    )
+                }
+            }
         }
+    } catch (_: Exception) {
+        null
     }
 }
